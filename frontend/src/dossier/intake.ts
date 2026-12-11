@@ -6,6 +6,8 @@ export type IntakeItem = {
   source: number
   audience: Section['audience']
   body: string
+  /** 声明所属区段时，本批来件会登记为当前轮次的按区段实收回执。 */
+  segment?: 'east' | 'west'
 }
 export type Intake = { report: string; carrier: string; items: IntakeItem[] }
 
@@ -21,11 +23,18 @@ export function readIntake(raw: string): Intake {
     if (!entry || !entry.kind || !Object.prototype.hasOwnProperty.call(evidenceKinds, entry.kind) ||
         typeof entry.source !== 'number' || !Number.isSafeInteger(entry.source) || entry.source < 1 ||
         typeof entry.body !== 'string' || entry.body.length > 24000 ||
-        (entry.audience !== 'review' && entry.audience !== 'public')) {
-      throw new Error('存在无法识别的条目，核对证据类型、来源及使用范围。')
+        (entry.audience !== 'review' && entry.audience !== 'public') ||
+        (entry.segment !== undefined && entry.segment !== 'east' && entry.segment !== 'west')) {
+      throw new Error('存在无法识别的条目，核对证据类型、来源、区段及使用范围。')
     }
     if (!hasReportContent(entry.body, 'review')) throw new Error('来件含空白证据。')
-    return { kind: entry.kind, source: entry.source, body: entry.body, audience: entry.audience }
+    return {
+      kind: entry.kind,
+      source: entry.source,
+      body: entry.body,
+      audience: entry.audience,
+      ...(entry.segment ? { segment: entry.segment } : {}),
+    }
   })
   return { report, carrier, items }
 }

@@ -2,6 +2,7 @@ import { MODULE_BY_KEY } from '@/data/modules'
 import { allRows, listRows, resetRows, saveRows } from '@/data/local-store'
 import type { ActionResult, EntryRow, ModuleMeta, OverviewResult, PageResult } from '@/data/types'
 import { domainFor } from '@/domain'
+import { runReportRowAction } from '@/review/actions'
 
 // 会写进数据的「往回走」动作：命中就把这条记录标成异常态，看板上能一眼看出来。
 const NEGATIVE_ACTIONS = ['撤回', '撤销', '作废', '拒绝', '驳回', '停用', '忽略', '下线', '回滚']
@@ -50,6 +51,14 @@ export function createEntry(key: string, values: Record<string, string>): Action
 
 export function runAction(key: string, id: number, action: string): ActionResult {
   const meta = moduleMeta(key)
+  // 报告编辑的送审/撤回/核准走按轮次受理与区段核准闸门，不再无条件改状态。
+  if (key === 'report') {
+    const reportRow = listRows(key).find((row) => Number(row.id) === id)
+    if (!reportRow) {
+      return { ok: false, message: `没有找到编号为 ${id} 的${meta.entity}` }
+    }
+    return runReportRowAction(String(reportRow['报告编号'] ?? ''), action)
+  }
   const target = domainFor(key).actionTarget(action)
   if (!target) {
     return { ok: false, message: `${meta.entity}没有登记「${action}」这个动作` }

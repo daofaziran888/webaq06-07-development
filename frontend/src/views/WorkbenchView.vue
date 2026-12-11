@@ -6,6 +6,9 @@
         <p class="page-desc">{{ meta.desc }}</p>
       </div>
       <div class="page-actions">
+        <RouterLink v-if="meta.key === 'report'" class="btn" to="/report-flow" data-testid="report-flow-console-link">
+          报告送审流转台
+        </RouterLink>
         <button class="btn primary" data-testid="open-create" type="button" @click="openCreate">
           登记{{ meta.entity }}
         </button>
@@ -14,6 +17,8 @@
         </button>
       </div>
     </header>
+
+    <ReportFlowStrip v-if="meta.key === 'report'" />
 
     <!-- 跨模块交互面板 -->
     <details class="cross-module-panel" data-testid="cross-module-panel" :open="crossPanelOpen">
@@ -183,6 +188,7 @@ import {
   CROSS_MODULE_LINKS,
 } from '@/domain/cross-module'
 import type { EntryRow } from '@/data/types'
+import ReportFlowStrip from './ReportFlowStrip.vue'
 
 const props = defineProps<{ moduleKey: string }>()
 const meta = moduleMeta(props.moduleKey)
@@ -199,7 +205,7 @@ const stats = computed(() => [
   { label: meta.metrics[1], value: rows.value.filter((row) => row.status === meta.statuses[1]).length },
   {
     label: meta.metrics[2],
-    value: rows.value.filter((row) => row.status === (meta.statuses.includes('已确认') ? '已确认' : meta.statuses[meta.statuses.length - 1])).length,
+    value: rows.value.filter((row) => row.status === (meta.statuses.includes('已核准') ? '已核准' : meta.statuses.includes('已确认') ? '已确认' : meta.statuses[meta.statuses.length - 1])).length,
   },
 ])
 const statusSummary = computed(() =>

@@ -21,8 +21,30 @@ export type Section = {
   body: string
   audience: 'public' | 'review'
   decision: 'pending' | 'accepted' | 'returned'
+  /** 按轮次受理时回写的轮次/区段/实收回执关联。 */
+  roundNo?: number
+  segment?: 'east' | 'west'
+  receiptId?: string
 }
-export type Edition = { number: number; sections: Section[]; state: 'issued' | 'archived' }
+export type EditionBasis = {
+  roundNo: number
+  approvalId: string
+  signOffIds: string[]
+  intakeIds: string[]
+  approvedAt: string
+}
+export type Edition = {
+  number: number
+  sections: Section[]
+  state: 'issued' | 'archived'
+  /** 区段副本：东段 / 西段 / 全件；旧版通用副本不带此字段。 */
+  segment?: 'east' | 'west' | 'all'
+  /** 签发所依据的本轮核准与签收/实收记录。 */
+  basis?: EditionBasis
+  /** 到达该副本的更正记录 id（原快照内容不被改写）。 */
+  correctionIds?: string[]
+  issuedAt?: string
+}
 export type Dossier = { sectionList: Section[]; editions: Edition[]; sequence: number }
 const key = 'risk-report-desk:dossiers'
 
@@ -76,4 +98,49 @@ export function archiveEdition(dossier: Dossier, number: number): Dossier {
     ...dossier,
     editions: dossier.editions.map(edition => edition.number === number ? { ...edition, state: 'archived' } : edition),
   }
+}
+
+export type SegmentEditionParams = {
+  segment: 'east' | 'west' | 'all'
+  sections: Section[]
+  basis: EditionBasis
+  issuedAt?: string
+}
+
+/**
+ * 按本轮区段核准依据签发区段公开副本。
+ * 副本在签发时对证据条目做快照，之后的更正只挂 correctionIds，不改写原副本。
+ */
+export function issueSegmentEdition(dossier: Dossier, params: SegmentEditionParams): { dossier: Dossier; edition: Edition } {
+  if (!params.sections.length) throw new Error('该区段没有可编入副本的本轮证据。')
+  const number = dossier.sequence + 1
+  const edition: Edition = {
+    number,
+    sections: params.sections.map(section => ({ ...section })),
+    state: 'issued',
+    segment: params.segment,
+    basis: params.basis,
+    correctionIds: [],
+    issuedAt: params.issuedAt ?? new Date().toISOString(),
+  }
+  return {
+    dossier: { ...dossier, sequence: number, editions: [...dossier.editions, edition] },
+    edition,
+  }
+}
+
+/** 把更正追办挂到已实际出具的副本上；原副本 sections 快照保持不变。 */
+export function attachEditionCorrection(dossier: Dossier, number: number, correctionId: string): Dossier {
+  return {
+    ...dossier,
+    editions: dossier.editions.map(edition => edition.number === number
+      ? { ...edition, correctionIds: Array.from(new Set([...(edition.correctionIds ?? []), correctionId])) }
+      : edition),
+  }
+}
+
+export function findIssuedSegmentEdition(dossier: Dossier, segment: 'east' | 'west'): Edition | undefined {
+  return dossier.editions
+    .filter(edition => edition.state === 'issued' && (edition.segment === segment || edition.segment === 'all'))
+    .sort((a, b) => b.number - a.number)[0]
 }
